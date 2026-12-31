@@ -30,10 +30,10 @@ jobs:
           workspaces: './src-tauri -> target'
 
       - name: Install npm dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Ensure Tauri CLI v2 is installed
-        run: npm install --no-save @tauri-apps/cli@^2
+        run: npm install --no-save --legacy-peer-deps @tauri-apps/cli@^2
 
       - name: Build Windows installer (.exe)
         uses: tauri-apps/tauri-action@v0
@@ -91,10 +91,10 @@ jobs:
           workspaces: './src-tauri -> target'
 
       - name: Install npm dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Ensure Tauri CLI v2 is installed
-        run: npm install --no-save @tauri-apps/cli@^2
+        run: npm install --no-save --legacy-peer-deps @tauri-apps/cli@^2
 
       - name: Initialize Android project if missing
         run: |
