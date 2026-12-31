@@ -30,8 +30,10 @@ pub fn run() {
     {
         reset_startup_log();
         append_startup_log(&format!(
-            "run_enter cfg_dev={} custom_protocol_feature={}",
+            "run_enter tauri_is_dev={} cfg_dev={} cfg_debug_assertions={} custom_protocol_feature={}",
+            tauri::is_dev(),
             cfg!(dev),
+            cfg!(debug_assertions),
             cfg!(feature = "custom-protocol")
         ));
 
@@ -43,16 +45,68 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .on_page_load(|webview, payload| {
+            #[cfg(desktop)]
+            {
+                append_startup_log(&format!(
+                    "on_page_load label={} event={:?} url={}",
+                    webview.label(),
+                    payload.event(),
+                    payload.url()
+                ));
+            }
+            let _ = (webview, payload);
+        })
+        .on_webview_event(|webview, event| {
+            #[cfg(desktop)]
+            {
+                append_startup_log(&format!(
+                    "on_webview_event label={} event={event:?}",
+                    webview.label()
+                ));
+            }
+            let _ = (webview, event);
+        })
         .setup(|app| {
             #[cfg(desktop)]
             {
-                use tauri::{Manager, Url};
+                use tauri::Manager;
 
-                let index_bytes = app
-                    .asset_resolver()
-                    .get("index.html".to_string())
-                    .map(|asset| asset.bytes.len());
-                let is_dev = cfg!(dev);
+                let resolver = app.asset_resolver();
+                let index_no_slash = resolver.get("index.html".to_string());
+                let index_with_slash = resolver.get("/index.html".to_string());
+
+                let index_no_slash_desc = match &index_no_slash {
+                    Some(asset) => format!(
+                        "Some(bytes={}, mime={}, csp={:?})",
+                        asset.bytes.len(),
+                        asset.mime_type,
+                        asset.csp_header
+                    ),
+                    None => "None".to_string(),
+                };
+                let index_with_slash_desc = match &index_with_slash {
+                    Some(asset) => format!(
+                        "Some(bytes={}, mime={}, csp={:?})",
+                        asset.bytes.len(),
+                        asset.mime_type,
+                        asset.csp_header
+                    ),
+                    None => "None".to_string(),
+                };
+
+                let mut asset_count: usize = 0;
+                let mut sample_keys: Vec<String> = Vec::new();
+                for (key, _bytes) in resolver.iter() {
+                    if sample_keys.len() < 20 {
+                        sample_keys.push(key.to_string());
+                    }
+                    asset_count += 1;
+                }
+                let missing_index = index_no_slash.is_none() && index_with_slash.is_none();
+
+                let is_dev = tauri::is_dev();
+                let cfg_dev = cfg!(dev);
                 let has_custom_protocol = cfg!(feature = "custom-protocol");
                 let frontend_dist = app
                     .config()
@@ -61,9 +115,37 @@ pub fn run() {
                     .as_ref()
                     .map(|d| format!("{d:?}"))
                     .unwrap_or_else(|| "None".to_string());
+                let dev_url = app
+                    .config()
+                    .build
+                    .dev_url
+                    .as_ref()
+                    .map(|u| u.to_string())
+                    .unwrap_or_else(|| "None".to_string());
+                let main_use_https = app
+                    .config()
+                    .app
+                    .windows
+                    .iter()
+                    .find(|w| w.label == "main")
+                    .map(|w| w.use_https_scheme);
+                let main_cfg_url = app
+                    .config()
+                    .app
+                    .windows
+                    .iter()
+                    .find(|w| w.label == "main")
+                    .map(|w| format!("{:?}", w.url))
+                    .unwrap_or_else(|| "None".to_string());
 
                 append_startup_log(&format!(
-                    "setup embedded_index_bytes={index_bytes:?} cfg_dev={is_dev} custom_protocol_feature={has_custom_protocol} frontend_dist={frontend_dist}"
+                    "setup tauri_is_dev={is_dev} cfg_dev={cfg_dev} custom_protocol_feature={has_custom_protocol} frontend_dist={frontend_dist} dev_url={dev_url} main_cfg_url={main_cfg_url} main_use_https={main_use_https:?}"
+                ));
+                append_startup_log(&format!(
+                    "asset_resolver index.html={index_no_slash_desc} /index.html={index_with_slash_desc}"
+                ));
+                append_startup_log(&format!(
+                    "asset_resolver_iter total={asset_count} sample={sample_keys:?}"
                 ));
 
                 if let Some(window) = app.get_webview_window("main") {
@@ -74,44 +156,25 @@ pub fn run() {
                     append_startup_log(&format!("initial_window_url={initial_url}"));
 
                     let diag_base = format!(
-                        "initial_url={initial_url}\nembedded_index_bytes={index_bytes:?}\ncfg_dev={is_dev}\ncustom_protocol_feature={has_custom_protocol}\nfrontend_dist={frontend_dist}"
+                        "initial_url={initial_url}\ntauri_is_dev={is_dev}\ncfg_dev={cfg_dev}\ncustom_protocol_feature={has_custom_protocol}\nfrontend_dist={frontend_dist}\ndev_url={dev_url}\nmain_cfg_url={main_cfg_url}\nmain_use_https={main_use_https:?}\nasset_index={index_no_slash_desc}\nasset_slash_index={index_with_slash_desc}\nasset_total={asset_count}"
                     );
-                    let missing_index = index_bytes.is_none();
                     let win_clone = window.clone();
 
+                    // Read-only watchdog: never override Tauri's built-in protocol navigation.
                     std::thread::spawn(move || {
-                        let check_blank = |w: &tauri::WebviewWindow| -> (bool, String) {
-                            let cur = w.url().map(|u| u.to_string()).unwrap_or_default();
-                            let blank = cur.is_empty() || cur.starts_with("about:blank");
-                            (blank, cur)
-                        };
+                        std::thread::sleep(std::time::Duration::from_millis(3000));
+                        let final_url = win_clone
+                            .url()
+                            .map(|u| u.to_string())
+                            .unwrap_or_else(|e| format!("ERR: {e}"));
+                        let is_blank = final_url.is_empty()
+                            || final_url.starts_with("about:blank")
+                            || final_url.starts_with("ERR:");
+                        append_startup_log(&format!(
+                            "watchdog_3000ms url={final_url} blank={is_blank} missing_index={missing_index}"
+                        ));
 
-                        std::thread::sleep(std::time::Duration::from_millis(1500));
-                        let (blank1, url1) = check_blank(&win_clone);
-                        append_startup_log(&format!("watchdog_1500ms url={url1} blank={blank1}"));
-
-                        // Active fallback navigation if WebView2 booted on about:blank
-                        if blank1 && !missing_index {
-                            for candidate in [
-                                "http://tauri.localhost/index.html",
-                                "https://tauri.localhost/index.html",
-                            ] {
-                                if let Ok(target) = Url::parse(candidate) {
-                                    let res = win_clone.navigate(target);
-                                    append_startup_log(&format!("navigate_fallback {candidate} => {res:?}"));
-                                    std::thread::sleep(std::time::Duration::from_millis(2000));
-                                    let (still_blank, after_url) = check_blank(&win_clone);
-                                    append_startup_log(&format!("post_navigate url={after_url} blank={still_blank}"));
-                                    if !still_blank {
-                                        return;
-                                    }
-                                }
-                            }
-                        }
-
-                        // Final check: inject dark diagnostic HTML if still blank or missing embedded index.html
-                        let (final_blank, final_url) = check_blank(&win_clone);
-                        if missing_index || final_blank {
+                        if missing_index || is_blank {
                             let full_diag = format!("{diag_base}\nfinal_url={final_url}")
                                 .replace('\\', "\\\\")
                                 .replace('\'', "\\'")
@@ -126,14 +189,11 @@ pub fn run() {
                                     document.documentElement.style.background = '#060913';
                                     document.body.style.cssText = 'margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#060913;color:#f1f5f9;font-family:system-ui,sans-serif;padding:24px;box-sizing:border-box;';
                                     document.body.innerHTML =
-                                      '<div style="max-width:680px;width:100%;background:#0b1120;border:1px solid rgba(244,63,94,.45);border-radius:16px;padding:24px;box-sizing:border-box;">' +
+                                      '<div style="max-width:720px;width:100%;background:#0b1120;border:1px solid rgba(244,63,94,.45);border-radius:16px;padding:24px;box-sizing:border-box;">' +
                                       '<h1 style="margin:0 0 8px;font-size:20px;color:#fb7185;">Tauri WebView Startup Diagnostic</h1>' +
-                                      '<p style="margin:0 0 12px;font-size:13px;color:#94a3b8;">The webview stayed on <code>' + cur.replace(/</g,'&lt;') + '</code> or failed to mount React.</p>' +
-                                      '<pre style="margin:0 0 16px;padding:12px;background:#020617;border-radius:8px;color:#cbd5e1;font-size:12px;white-space:pre-wrap;word-break:break-word;">{summary}</pre>' +
-                                      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-                                      '<button onclick="location.href=\'http://tauri.localhost/index.html\'" style="padding:8px 14px;border:0;border-radius:8px;background:#38bdf8;color:#020617;font-weight:600;cursor:pointer;">Try http://tauri.localhost</button>' +
-                                      '<button onclick="location.href=\'https://tauri.localhost/index.html\'" style="padding:8px 14px;border:0;border-radius:8px;background:#334155;color:#f8fafc;font-weight:600;cursor:pointer;">Try https://tauri.localhost</button>' +
-                                      '</div></div>';
+                                      '<p style="margin:0 0 12px;font-size:13px;color:#94a3b8;">Current URL: <code>' + cur.replace(/</g,'&lt;') + '</code>. Check <code>%TEMP%\\wfbr-tauri-startup.log</code> for full asset and page load events.</p>' +
+                                      '<pre style="margin:0;padding:12px;background:#020617;border-radius:8px;color:#cbd5e1;font-size:12px;white-space:pre-wrap;word-break:break-word;">{summary}</pre>' +
+                                      '</div>';
                                 }})();"#,
                                 missing = if missing_index { "true" } else { "false" },
                                 summary = full_diag

@@ -62,6 +62,7 @@ jobs:
           }
           if (Test-Path "src-tauri/target/release/build") {
             Get-ChildItem "src-tauri/target/release/build" -Directory -Filter "world-flag-battle-royale-*" | Remove-Item -Recurse -Force
+            Get-ChildItem "src-tauri/target/release/build" -Directory -Filter "tauri-*" | Remove-Item -Recurse -Force
           }
           if (Test-Path "src-tauri/target/release/deps") {
             Get-ChildItem "src-tauri/target/release/deps" -Filter "*world_flag_battle_royale*" | Remove-Item -Force
