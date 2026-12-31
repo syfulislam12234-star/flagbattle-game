@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getFlagImageUrl } from '../engine/flagLoader';
 
 interface FlagAvatarProps {
@@ -24,7 +24,10 @@ export function FlagAvatar({
   className = '',
 }: FlagAvatarProps) {
   const [failed, setFailed] = useState(false);
-  const width = size === 'xl' ? 320 : size === 'lg' ? 160 : 80;
+
+  useEffect(() => {
+    setFailed(false);
+  }, [code]);
 
   return (
     <div
@@ -32,9 +35,8 @@ export function FlagAvatar({
     >
       {!failed ? (
         <img
-          src={getFlagImageUrl(code, width)}
+          src={getFlagImageUrl(code)}
           alt={`${name} flag`}
-          referrerPolicy="no-referrer"
           loading="eager"
           onError={() => setFailed(true)}
           className="w-full h-full object-cover"

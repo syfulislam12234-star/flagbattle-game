@@ -118,8 +118,6 @@ class FlagSpriteCache {
       if (!next) return;
 
       const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.referrerPolicy = 'no-referrer';
       img.decoding = 'async';
 
       img.onload = () => {
@@ -140,7 +138,7 @@ class FlagSpriteCache {
         worker();
       };
 
-      img.src = `https://flagcdn.com/w80/${next.code}.png`;
+      img.src = getFlagImageUrl(next.code);
     };
 
     for (let i = 0; i < concurrency; i++) {
@@ -155,6 +153,6 @@ class FlagSpriteCache {
 
 export const flagCache = new FlagSpriteCache();
 
-export function getFlagImageUrl(code: string, width: 80 | 160 | 320 = 160): string {
-  return `https://flagcdn.com/w${width}/${code}.png`;
+export function getFlagImageUrl(code: string): string {
+  return `./flags/${code}.svg`;
 }

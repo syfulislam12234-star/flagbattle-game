@@ -1,7 +1,7 @@
 import { CountryInfo } from '../engine/types';
 
 // Exhaustive verified list of 253 countries & territories (all 193 UN members + 2 UN observers + major territories)
-// All codes are verified lowercase ISO 3166-1 alpha-2 / flagcdn-compatible codes.
+// All codes are verified lowercase ISO 3166-1 alpha-2 codes bundled locally in public/flags/.
 export const COUNTRIES: CountryInfo[] = [
   // 193 UN Member States + 2 Observer States (195)
   { code: 'af', name: 'Afghanistan', isUN: true, colors: ['#000000', '#bf0000', '#009900'] },
