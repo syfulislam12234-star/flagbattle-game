@@ -12,3 +12,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+
+[features]
+# Explicitly exposed for production Tauri builds (`tauri build --features custom-protocol`)
+custom-protocol = ["tauri/custom-protocol"]

@@ -69,22 +69,31 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          args: --bundles nsis
+          args: --bundles nsis --features custom-protocol
           tagName: v__VERSION__
           releaseName: 'World Flag Battle Royale v__VERSION__'
           releaseBody: 'Automated Windows installer build for World Flag Battle Royale.'
           releaseDraft: true
           prerelease: false
 
-      - name: Verify built NSIS installer (.exe)
+      - name: Verify built NSIS installer (.exe) & bare binary
         shell: pwsh
         run: |
+          Write-Host "=== Bare release executable ==="
+          if (Test-Path "src-tauri/target/release/world-flag-battle-royale.exe") {
+            $bare = Get-Item "src-tauri/target/release/world-flag-battle-royale.exe"
+            Write-Host "Bare EXE: $($bare.FullName) ($($bare.Length) bytes, $($bare.LastWriteTimeUtc))"
+          } else {
+            Write-Host "WARNING: Bare EXE not found at src-tauri/target/release/world-flag-battle-royale.exe"
+          }
+          Write-Host "=== NSIS bundle directory ==="
+          Get-ChildItem "src-tauri/target/release/bundle/nsis" -ErrorAction Stop | Select-Object FullName, Length, LastWriteTimeUtc
           $installers = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction Stop
           if (-not $installers -or $installers.Count -eq 0) {
             throw "No NSIS .exe installer found in src-tauri/target/release/bundle/nsis"
           }
           foreach ($file in $installers) {
-            Write-Host "Built installer: $($file.FullName) ($($file.Length) bytes, $($file.LastWriteTimeUtc))"
+            Write-Host "UPLOAD TARGET: $($file.FullName) ($($file.Length) bytes, $($file.LastWriteTimeUtc))"
             if ($file.Length -lt 1000000) {
               throw "Installer $($file.Name) looks unexpectedly small ($($file.Length) bytes)"
             }
