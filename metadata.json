@@ -1,0 +1,6 @@
+{
+  "name": "World Flag Battle Royale",
+  "description": "High-performance 2D physics World Flag Battle Royale designed for 24/7 YouTube Live Streaming in 16:9 and 9:16 layouts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
