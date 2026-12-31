@@ -12,10 +12,14 @@
   "app": {
     "windows": [
       {
+        "label": "main",
+        "url": "index.html",
         "title": "World Flag Battle Royale",
         "width": 1280,
         "height": 720,
-        "resizable": true
+        "resizable": true,
+        "center": true,
+        "visible": true
       }
     ],
     "security": {
@@ -24,7 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

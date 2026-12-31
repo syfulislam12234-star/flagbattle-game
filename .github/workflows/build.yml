@@ -35,23 +35,67 @@ jobs:
       - name: Ensure Tauri CLI v2 is installed
         run: npm install --no-save --legacy-peer-deps @tauri-apps/cli@^2
 
-      - name: Build Windows installer (.exe)
+      - name: Build & verify fresh frontend dist/
+        shell: pwsh
+        run: |
+          if (Test-Path "dist") { Remove-Item -Recurse -Force "dist" }
+          npm run build
+          if (-not (Test-Path "dist/index.html")) { throw "dist/index.html missing after vite build" }
+          $html = Get-Content "dist/index.html" -Raw
+          if ($html -notmatch '<div id="root">') { throw "dist/index.html does not contain #root mount node" }
+          Write-Host "=== dist/index.html ==="
+          Write-Host $html
+          Write-Host "=== dist/assets ==="
+          Get-ChildItem "dist/assets" | Select-Object Name, Length
+          $flagCount = (Get-ChildItem "dist/flags" -Filter "*.svg").Count
+          Write-Host "Bundled flags: $flagCount"
+          if ($flagCount -lt 200) { throw "Expected bundled SVG flags in dist/flags, found $flagCount" }
+
+      - name: Clear stale Tauri app artifact so fresh dist/ is embedded
+        shell: pwsh
+        run: |
+          if (Test-Path "src-tauri/target/release/bundle") {
+            Remove-Item -Recurse -Force "src-tauri/target/release/bundle"
+          }
+          if (Test-Path "src-tauri/target/release/world-flag-battle-royale.exe") {
+            Remove-Item -Force "src-tauri/target/release/world-flag-battle-royale.exe"
+          }
+          if (Test-Path "src-tauri/target/release/deps") {
+            Get-ChildItem "src-tauri/target/release/deps" -Filter "*world_flag_battle_royale*" | Remove-Item -Force
+          }
+
+      - name: Build Windows NSIS installer (.exe)
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          args: --bundles nsis
           tagName: v__VERSION__
           releaseName: 'World Flag Battle Royale v__VERSION__'
           releaseBody: 'Automated Windows installer build for World Flag Battle Royale.'
           releaseDraft: true
           prerelease: false
 
+      - name: Verify built NSIS installer (.exe)
+        shell: pwsh
+        run: |
+          $installers = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*.exe" -ErrorAction Stop
+          if (-not $installers -or $installers.Count -eq 0) {
+            throw "No NSIS .exe installer found in src-tauri/target/release/bundle/nsis"
+          }
+          foreach ($file in $installers) {
+            Write-Host "Built installer: $($file.FullName) ($($file.Length) bytes, $($file.LastWriteTimeUtc))"
+            if ($file.Length -lt 1000000) {
+              throw "Installer $($file.Name) looks unexpectedly small ($($file.Length) bytes)"
+            }
+          }
+
       - name: Upload Windows .exe artifact
         uses: actions/upload-artifact@v4
         with:
           name: world-flag-battle-royale-windows-exe
           path: src-tauri/target/release/bundle/nsis/*.exe
-          if-no-files-found: warn
+          if-no-files-found: error
 
   build-android:
     runs-on: ubuntu-latest
