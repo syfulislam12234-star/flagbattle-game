@@ -14,5 +14,5 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 
 [features]
-# Explicitly exposed for production Tauri builds (`tauri build --features custom-protocol`)
+# Standard Tauri v2 feature declaration (no manual --features flag required with tauri-action)
 custom-protocol = ["tauri/custom-protocol"]
